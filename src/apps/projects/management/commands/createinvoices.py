@@ -54,7 +54,7 @@ class Command(BaseCommand):
                         f"No completed timesheets found for {user_id=} on project {project=} in {zfilled_month}/{year}."
                     )
                 )
-                return
+                continue
 
             with override(project.relation.language, deactivate=True):
                 self._create_invoices_from_timesheets(year, zfilled_month, project, timesheets)
