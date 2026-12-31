@@ -349,7 +349,7 @@ class TimesheetsTelegramBotTestCase(TelegramBotTestCase):
         call_command("startregisterwork", stdout=out, force=True)
         self.assertEqual(self.fake_bot_post.call_count, 1)
         self.assertEqual(self.fake_bot_post.call_args.args[0], "sendMessage")
-        self.assertIn("Started the command for", out.getvalue())
+        self.assertIn("Started registerwork for", out.getvalue())
 
         # Confirm timesheets and run command again, this should result in "no missing days"
         self.timesheet.status = Timesheet.Status.COMPLETED
