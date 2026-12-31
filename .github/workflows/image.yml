@@ -30,6 +30,6 @@ jobs:
             exit 1
           fi
       - name: Build
-        run: docker build --target production -t "$IMAGE" .
+        run: docker build --target production --build-arg APP_RELEASE="$GITHUB_SHA" -t "$IMAGE" .
       - name: Push
         run: docker push "$IMAGE"

@@ -42,7 +42,10 @@ RUN addgroup -g "${GID}" appuser && \
     adduser -D -H -s "/sbin/nologin" -u "${UID}" -G appuser appuser && \
     install -d -o appuser -g appuser /data
 
-ENV DJANGO_DEBUG=0 \
+# The commit, for the platform.
+ARG APP_RELEASE=dev
+ENV APP_RELEASE=${APP_RELEASE} \
+    DJANGO_DEBUG=0 \
     DJANGO_DATABASE_NAME=/data/db.sqlite3 \
     DJANGO_MEDIA_ROOT=/data/media \
     DJANGO_PROJECT_STATIC_DIR=/app/static \
