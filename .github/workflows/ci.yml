@@ -36,4 +36,4 @@ jobs:
           TELEGRAM_BOT_URL: https://api.dummybots.org/dummybot
           TELEGRAM_WEBHOOK_TOKEN: dummytoken
         run: |
-          manage test src/apps
+          manage test src/apps src/ida

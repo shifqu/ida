@@ -10,10 +10,13 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 import json
+import secrets
 from pathlib import Path
 
 import envyronment as env
 from django.utils.translation import gettext_noop
+
+from ida.deployment_secrets import read_secret
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,12 +26,18 @@ ROOT_DIR = BASE_DIR.parent
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env.read("DJANGO_SECRET_KEY")
+SECRET_KEY = read_secret("DJANGO_SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.read("DJANGO_DEBUG", True, astype=env.to_bool)
 
-ALLOWED_HOSTS = env.read("DJANGO_ALLOWED_HOSTS", [], astype=json.loads)
+# Separated by commas. The health check of the container uses localhost.
+ALLOWED_HOSTS = [*env.read("DJANGO_ALLOWED_HOSTS", [], astype=env.to_list), "localhost", "127.0.0.1"]
+
+# The reverse proxy ends HTTPS and always sets this header itself.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 
 
 # Application definition
@@ -53,6 +62,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -162,7 +172,7 @@ EMAIL_HOST = env.read("DJANGO_EMAIL_HOST", "localhost")
 EMAIL_PORT = env.read("DJANGO_EMAIL_PORT", 25, astype=int)
 EMAIL_USE_TLS = env.read("DJANGO_EMAIL_USE_TLS", False, astype=env.to_bool)
 EMAIL_HOST_USER = env.read("DJANGO_EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = env.read("DJANGO_EMAIL_HOST_PASSWORD", "")
+EMAIL_HOST_PASSWORD = read_secret("DJANGO_EMAIL_HOST_PASSWORD", "")
 
 # CSRF settings
 # https://docs.djangoproject.com/en/5.1/ref/settings/#csrf-trusted-origins
@@ -174,13 +184,6 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {
-        "file": {
-            "level": env.read("DJANGO_FILE_LOG_LEVEL", "INFO"),
-            "class": "logging.FileHandler",
-            "filename": env.read(
-                "DJANGO_LOG_FILENAME", ROOT_DIR / "logs" / "ida.log", astype=env.to_filepath, convert_default=True
-            ),
-        },
         "console": {
             "level": env.read("DJANGO_CONSOLE_LOG_LEVEL", "DEBUG"),
             "class": "logging.StreamHandler",
@@ -188,14 +191,15 @@ LOGGING = {
     },
     "loggers": {
         "django": {
-            "handlers": ["file", "console"],
-            "level": env.read("DJANGO_LOG_LEVEL", "DEBUG"),
+            "handlers": ["console"],
+            "level": env.read("DJANGO_LOG_LEVEL", "INFO"),
             "propagate": True,
         },
     },
 }
 
 AUTH_USER_MODEL = "users.IdaUser"
+LOGIN_URL = "admin:login"
 
 # Custom settings
 
@@ -205,8 +209,10 @@ ADMIN = {
 }
 
 TELEGRAM = {
-    "BOT_URL": env.read("TELEGRAM_BOT_URL"),
-    "WEBHOOK_TOKEN": env.read("TELEGRAM_WEBHOOK_TOKEN"),
+    # Optional, because the platform checks and migrates without them. The app accepts every request when there is no
+    # token, so a missing one becomes a random one that nobody knows.
+    "BOT_URL": read_secret("TELEGRAM_BOT_URL", ""),
+    "WEBHOOK_TOKEN": read_secret("TELEGRAM_WEBHOOK_TOKEN", "") or secrets.token_urlsafe(),
     "ROOT_URL": env.read("TELEGRAM_ROOT_URL", "telegram/"),
     "WEBHOOK_URL": env.read("TELEGRAM_WEBHOOK_URL", "webhook"),
     "REGISTER_DEFAULT_ADMIN": False,

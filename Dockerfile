@@ -17,13 +17,12 @@ COPY requirements/ /app/requirements/
 RUN pip install --upgrade pip && \
     pip install -r requirements/main.txt
 
-# Set up entrypoint
+# Stage 2: Development stage
+FROM builder AS development
+
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
-
-# Stage 2: Development stage
-FROM builder AS development
 
 # Install development dependencies
 RUN pip install -r requirements/dev.txt
@@ -31,42 +30,41 @@ RUN pip install -r requirements/dev.txt
 # Run the application
 CMD ["manage", "runserver", "0.0.0.0:38080"]
 
-# Stage 3: Production stage
+# Stage 3: Production stage, for Softllama Platform. It meets the parts of Moment's docs/runtime-contract.md that the platform
+# relies on: a read-only root filesystem with /data and /tmp writable, secrets in /run/secrets, port 38080, /healthz, logs on
+# the console, and nothing that is migrated or collected at start-up.
 FROM builder AS production
 
 # Create a non-privileged user
 ARG UID=10001
 ARG GID=10001
-RUN addgroup \
-    -g "${GID}" \
-    appuser && \
-    adduser \
-    -D \
-    -H \
-    -s "/sbin/nologin" \
-    -u "${UID}" \
-    -G appuser \
-    appuser
+RUN addgroup -g "${GID}" appuser && \
+    adduser -D -H -s "/sbin/nologin" -u "${UID}" -G appuser appuser && \
+    install -d -o appuser -g appuser /data
 
-WORKDIR /app
+ENV DJANGO_DEBUG=0 \
+    DJANGO_DATABASE_NAME=/data/db.sqlite3 \
+    DJANGO_MEDIA_ROOT=/data/media \
+    DJANGO_PROJECT_STATIC_DIR=/app/static \
+    DJANGO_STATIC_ROOT=/opt/ida/static \
+    WEB_CONCURRENCY=2
 
-# Create directories with proper permissions
-RUN mkdir -p /db_data /static_data /media_data /log_data && \
-    chown -R appuser:appuser /db_data /static_data /media_data /log_data /app
-
-# Copy static files and application code
-COPY --chown=appuser:appuser static/ static/
-COPY --chown=appuser:appuser src/ src/
-COPY --chown=appuser:appuser pyproject.toml pyproject.toml
+# The code stays owned by root: the application cannot change it.
+COPY static/ static/
+COPY src/ src/
+COPY pyproject.toml README.md ./
 
 # Compile translations
 RUN cd src/apps && django-admin compilemessages
 
-# Install the application
-RUN pip install . --no-deps
+# Install the application, and collect the static files that WhiteNoise serves
+RUN pip install . --no-deps && \
+    DJANGO_SECRET_KEY=build-only-not-a-secret manage collectstatic --noinput && \
+    chmod -R a+rX /app /opt/ida
 
-# Switch to non-root user
 USER ${UID}:${GID}
 
-# Run the application with Gunicorn
-CMD ["gunicorn", "ida.wsgi:application"]
+EXPOSE 38080
+
+# The access log has no query strings.
+CMD ["gunicorn", "--bind", "0.0.0.0:38080", "--access-logfile", "-", "--access-logformat", "%({x-forwarded-for}i)s \"%(m)s %(U)s\" %(s)s %(M)sms", "ida.wsgi:application"]
