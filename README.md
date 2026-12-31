@@ -104,7 +104,7 @@ docker compose logs -f
 
 #### Get a shell in the docker container
 ```
-docker compose exec ida /bin/sh
+docker compose exec app /bin/sh
 ```
 
 #### Remove all of the compose project's stuff
@@ -222,18 +222,25 @@ pip-compile -o requirements/main.txt pyproject.toml
 ```
 
 ## Deploying
-### Docker
-#### Development
-```
-docker compose -f compose.yml -f compose.dev.yml up -d --build
-```
-
-#### Production
+### Development, with Docker
 ```
 docker compose up -d --build
 ```
 
-A compose file and Dockerfile are provided to deploy consistently. The files can be included in central compose files using the `include` directive in the central file. This is useful when deploying multiple services on a single server behind an nginx proxy. The central file would define the nginx config and just include this service.
+### Production
+[Softllama Platform](https://github.com/shifqu/softllama-platform) runs the image that `.github/workflows/image.yml` publishes for every
+push to `main`. The image needs:
+
+| | |
+|---|---|
+| `/data` | Writable and persistent: the database, and the invoices and logos in `media/`. The rest of the filesystem can be read-only |
+| `/run/secrets` | A file each for `DJANGO_SECRET_KEY`, `TELEGRAM_BOT_URL`, `TELEGRAM_WEBHOOK_TOKEN` and `DJANGO_EMAIL_HOST_PASSWORD` |
+| Environment | `DJANGO_ALLOWED_HOSTS` (separated by commas), and optionally the other settings that `src/ida/settings.py` reads |
+| Proxy | Ends HTTPS and always sets `X-Forwarded-Proto` and `X-Forwarded-For` itself |
+| Before a new version starts | `manage migrate --noinput` |
+| Schedule | `startregisterwork`, `startcompletetimesheet`, `createtimesheets` and `createinvoices` |
+
+`/healthz` answers 200 when IDA and its database work. Invoices are only shown to users who may view them.
 
 ## FAQ
 Q: After forking the repository, the workflows fail with the error `ida.environ.MissingEnvironmentVariableError: Environment variable DJANGO_SECRET_KEY is not set.`.

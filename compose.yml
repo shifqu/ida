@@ -1,31 +1,14 @@
+# For development. Softllama Platform runs the production image.
 services:
   app:
-    image: ${APP_IMAGE}
-    restart: unless-stopped
-
-    volumes:
-      - ./data:/db_data
-      - ./logs:/log_data
-      - ${PUBLIC_DIR}/static:/static_data
-      - ${PUBLIC_DIR}/media:/media_data
-
+    build:
+      target: development
+    environment:
+      - DJANGO_DEBUG=${DJANGO_DEBUG:-1}
     env_file:
       - app.env
-
-    environment:
-      - DJANGO_ENVIRONMENT=production
-      - DJANGO_STATIC_ROOT=/static_data
-      - DJANGO_MEDIA_ROOT=/media_data
-      - DJANGO_DATABASE_NAME=/db_data/db.sqlite3
-      - DJANGO_LOG_FILENAME=/log_data/ida.log
-      - DJANGO_DEBUG=0
-      - DJANGO_PROJECT_STATIC_DIR=/app/static
-
-    networks:
-      web-proxy:
-        aliases:
-          - "${APP_NAME}"
-
-networks:
-  web-proxy:
-    external: true
+    volumes:
+      - ./:/app
+      - /app/.venv
+    ports:
+      - "8000:38080"

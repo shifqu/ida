@@ -1,0 +1,35 @@
+name: image
+
+# Builds the production image of every push to main and pushes it to GHCR, tagged with the full commit hash only.
+# Pushing an image deploys nothing: the platform releases a hash explicitly.
+on:
+  push:
+    branches: [main]
+  # For a commit of another branch.
+  workflow_dispatch:
+
+jobs:
+  image:
+    # x64, like the servers.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # A rebuild has another digest, and a hash must always mean the same image.
+      - name: Refuse to replace an existing image
+        run: |
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "::error::$IMAGE already exists"
+            exit 1
+          fi
+      - name: Build
+        run: docker build --target production -t "$IMAGE" .
+      - name: Push
+        run: docker push "$IMAGE"

@@ -16,17 +16,20 @@ Including another URLconf
 """
 
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.shortcuts import redirect
 from django.urls import include, path
 from django.utils.translation import gettext as _
 from django_telegram_app.conf import settings as app_settings
 
+from ida.views import healthz, media
+
 admin.site.site_header = _(settings.ADMIN["SITE_HEADER"])
 
 urlpatterns = [
+    path("healthz", healthz, name="healthz"),
+    path(f"{settings.MEDIA_URL.lstrip('/')}<path:path>", media, {"document_root": settings.MEDIA_ROOT}, name="media"),
     path(settings.ADMIN["ROOT_URL"], admin.site.urls),
     path(app_settings.ROOT_URL, include("django_telegram_app.urls")),
     path("favicon.ico", lambda _: redirect(f"{settings.STATIC_URL}icons/favicon.ico", permanent=True)),
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+]

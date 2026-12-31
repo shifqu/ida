@@ -3,3 +3,4 @@ gunicorn
 reportlab
 django-telegram-app
 envyronment
+whitenoise
